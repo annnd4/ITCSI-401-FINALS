@@ -138,6 +138,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final _formKey = GlobalKey<FormState>();
   final _name = TextEditingController();
   final _phone = TextEditingController();
+  final _studentCode = TextEditingController();
   final _password = TextEditingController();
   bool _obscure = true;
 
@@ -145,6 +146,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
   void dispose() {
     _name.dispose();
     _phone.dispose();
+    _studentCode.dispose();
     _password.dispose();
     super.dispose();
   }
@@ -190,6 +192,16 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 ),
                 const SizedBox(height: 14),
                 TextFormField(
+                  controller: _studentCode,
+                  textCapitalization: TextCapitalization.characters,
+                  decoration: const InputDecoration(
+                    labelText: 'Оюутны код',
+                    hintText: 'Жишээ: B221090007',
+                  ),
+                  validator: Validators.studentCode,
+                ),
+                const SizedBox(height: 14),
+                TextFormField(
                   controller: _password,
                   obscureText: _obscure,
                   decoration: InputDecoration(
@@ -216,6 +228,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       await auth.register(
                         name: _name.text,
                         phone: _phone.text,
+                        studentCode: _studentCode.text,
                         password: _password.text,
                       );
                     }

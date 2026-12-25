@@ -36,6 +36,13 @@ class CargoRules {
 }
 
 class Validators {
+  static String? studentCode(String? value) {
+    if (value == null || value.trim().isEmpty) {
+      return 'Оюутны кодоо оруулна уу';
+    }
+    return null;
+  }
+
   static String? phone(String? value) {
     if (value == null || value.isEmpty) return 'Утсаа оруулна уу';
     final phone = value.trim();

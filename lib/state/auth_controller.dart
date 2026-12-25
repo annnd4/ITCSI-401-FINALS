@@ -23,12 +23,14 @@ class AuthController extends ChangeNotifier {
   Future<bool> register({
     required String name,
     required String phone,
+    required String studentCode,
     required String password,
   }) async {
     error = null;
     final registered = await _repository.register(
       name: name,
       phone: phone,
+      studentCode: studentCode,
       password: password,
     );
     if (registered == null) {

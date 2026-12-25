@@ -115,6 +115,7 @@ class _CargoDetailScreenState extends State<CargoDetailScreen> {
                 if (isAdmin) ...[
                   _infoRow('Эзэмшигч', cargo.ownerName),
                   _infoRow('Утас', cargo.ownerPhone),
+                  _infoRow('Оюутны код', cargo.ownerStudentCode),
                 ],
               ],
             ),
@@ -255,7 +256,7 @@ class _CargoDetailScreenState extends State<CargoDetailScreen> {
     if (confirmed != true) return;
     final parsed = double.parse(weight.text.trim().replaceAll(',', '.'));
     final tariff =
-        CargoRules.tariffForStudentCode(cargo.ownerPhone);
+        CargoRules.tariffForStudentCode(cargo.ownerStudentCode);
     final repository = context.read<CargoRepository>();
     final success =
         await repository.setWeight(

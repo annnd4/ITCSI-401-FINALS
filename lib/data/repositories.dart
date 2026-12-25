@@ -8,6 +8,7 @@ abstract class AuthRepository {
   Future<AppUser?> register({
     required String name,
     required String phone,
+    required String studentCode,
     required String password,
   });
   Future<AppUser?> login({required String phone, required String password});
@@ -21,6 +22,7 @@ class SqliteAuthRepository implements AuthRepository {
   Future<AppUser?> register({
     required String name,
     required String phone,
+    required String studentCode,
     required String password,
   }) async {
     final db = await _db;
@@ -31,16 +33,24 @@ class SqliteAuthRepository implements AuthRepository {
       limit: 1,
     );
     if (exists.isNotEmpty) return null;
+    final code = studentCode.trim().toUpperCase();
     final salt = DateTime.now().microsecondsSinceEpoch.toString();
     final hash = AppDatabase.instance.hashPassword(salt, password);
     final id = await db.insert('users', {
       'name': name.trim(),
       'phone': phone.trim(),
+      'student_code': code,
       'password_hash': hash,
       'password_salt': salt,
       'role': 'user',
     });
-    return AppUser(id: id, name: name.trim(), phone: phone.trim(), role: UserRole.user);
+    return AppUser(
+      id: id,
+      name: name.trim(),
+      phone: phone.trim(),
+      studentCode: code,
+      role: UserRole.user,
+    );
   }
 
   @override
@@ -108,6 +118,7 @@ class SqliteCargoRepository implements CargoRepository {
         ownerId: row['owner_id'] as int,
         ownerName: row['owner_name'] as String,
         ownerPhone: row['owner_phone'] as String,
+        ownerStudentCode: row['owner_student_code'] as String,
         trackCode: row['track_code'] as String,
         description: row['description'] as String,
         status: CargoStatusText.fromString(row['status'] as String),
@@ -118,7 +129,8 @@ class SqliteCargoRepository implements CargoRepository {
       );
 
   String get _join => '''
-    SELECT c.*, u.name AS owner_name, u.phone AS owner_phone
+    SELECT c.*, u.name AS owner_name, u.phone AS owner_phone,
+           u.student_code AS owner_student_code
     FROM cargos c JOIN users u ON u.id = c.owner_id
   ''';
 
@@ -288,6 +300,7 @@ class SqliteCargoRepository implements CargoRepository {
         ...rows.first,
         'owner_name': '',
         'owner_phone': '',
+        'owner_student_code': '',
       });
       final next = CargoRules.nextStatus(cargo);
       if (next == null) return false;

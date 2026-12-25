@@ -18,7 +18,7 @@ class AppDatabase {
     final path = join(await getDatabasesPath(), 'cargo_app.db');
     return openDatabase(
       path,
-      version: 1,
+      version: 2,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
@@ -28,6 +28,7 @@ class AppDatabase {
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             name TEXT NOT NULL,
             phone TEXT NOT NULL UNIQUE,
+            student_code TEXT NOT NULL DEFAULT '',
             password_hash TEXT NOT NULL,
             password_salt TEXT NOT NULL,
             role TEXT NOT NULL
@@ -58,6 +59,18 @@ class AppDatabase {
         ''');
         await _seedAdmin(db);
       },
+      onUpgrade: (db, oldVersion, newVersion) async {
+        if (oldVersion < 2) {
+          final columns = await db.rawQuery('PRAGMA table_info(users)');
+          final hasStudentCode =
+              columns.any((column) => column['name'] == 'student_code');
+          if (!hasStudentCode) {
+            await db.execute(
+              "ALTER TABLE users ADD COLUMN student_code TEXT NOT NULL DEFAULT ''",
+            );
+          }
+        }
+      },
     );
   }
 
@@ -69,6 +82,7 @@ class AppDatabase {
     await db.insert('users', {
       'name': 'Админ',
       'phone': phone,
+      'student_code': 'ADMIN',
       'password_hash': hash,
       'password_salt': salt,
       'role': 'admin',

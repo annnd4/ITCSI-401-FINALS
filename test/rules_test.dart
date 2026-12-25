@@ -7,6 +7,7 @@ Cargo cargo(CargoStatus status, {double? weight}) => Cargo(
       ownerId: 1,
       ownerName: 'Test',
       ownerPhone: '99112227',
+      ownerStudentCode: 'B221090007',
       trackCode: 'ABC12345',
       description: 'Test',
       status: status,
@@ -59,6 +60,11 @@ void main() {
   });
 
   group('Validators', () {
+    test('student code validator requires a value', () {
+      expect(Validators.studentCode(''), isNotNull);
+      expect(Validators.studentCode('B221090007'), isNull);
+    });
+
     test('phone validator accepts 8 digit 6-9 prefix', () {
       expect(Validators.phone('99112233'), isNull);
       expect(Validators.phone('51234567'), isNotNull);
