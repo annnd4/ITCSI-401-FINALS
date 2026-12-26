@@ -8,11 +8,10 @@ abstract class AuthRepository {
   Future<AppUser?> register({
     required String name,
     required String phone,
-    required String studentCode,
     required String password,
   });
   Future<AppUser?> login({required String phone, required String password});
-  Future<AppUser?> findById(int id);
+  Future<AppUser?> findById(String id);
 }
 
 class SqliteAuthRepository implements AuthRepository {
@@ -22,7 +21,6 @@ class SqliteAuthRepository implements AuthRepository {
   Future<AppUser?> register({
     required String name,
     required String phone,
-    required String studentCode,
     required String password,
   }) async {
     final db = await _db;
@@ -33,22 +31,19 @@ class SqliteAuthRepository implements AuthRepository {
       limit: 1,
     );
     if (exists.isNotEmpty) return null;
-    final code = studentCode.trim().toUpperCase();
     final salt = DateTime.now().microsecondsSinceEpoch.toString();
     final hash = AppDatabase.instance.hashPassword(salt, password);
     final id = await db.insert('users', {
       'name': name.trim(),
       'phone': phone.trim(),
-      'student_code': code,
       'password_hash': hash,
       'password_salt': salt,
       'role': 'user',
     });
     return AppUser(
-      id: id,
+      id: id.toString(),
       name: name.trim(),
       phone: phone.trim(),
-      studentCode: code,
       role: UserRole.user,
     );
   }
@@ -74,35 +69,40 @@ class SqliteAuthRepository implements AuthRepository {
   }
 
   @override
-  Future<AppUser?> findById(int id) async {
+  Future<AppUser?> findById(String id) async {
     final db = await _db;
-    final rows = await db.query('users', where: 'id = ?', whereArgs: [id], limit: 1);
+    final rows = await db.query(
+      'users',
+      where: 'id = ?',
+      whereArgs: [int.tryParse(id)],
+      limit: 1,
+    );
     return rows.isEmpty ? null : AppUser.fromMap(rows.first);
   }
 }
 
 abstract class CargoRepository {
-  Future<List<Cargo>> getForUser(int ownerId);
+  Future<List<Cargo>> getForUser(String ownerId);
   Future<List<Cargo>> getAll({
     String query = '',
     CargoStatus? status,
   });
-  Future<Cargo?> getById(int id);
+  Future<Cargo?> getById(String id);
   Future<bool> createCargo({
     required AppUser owner,
     required String trackCode,
     required String description,
   });
   Future<bool> updateCargo({
-    required int id,
-    required int ownerId,
+    required String id,
+    required String ownerId,
     required String trackCode,
     required String description,
   });
-  Future<bool> deleteCargo(int id, int ownerId);
-  Future<bool> setWeight(int cargoId, double weight, int tariff);
-  Future<bool> advanceStatus(int cargoId);
-  Future<List<StatusHistory>> getHistory(int cargoId);
+  Future<bool> deleteCargo(String id, String ownerId);
+  Future<bool> setWeight(String cargoId, double weight, int tariff);
+  Future<bool> advanceStatus(String cargoId);
+  Future<List<StatusHistory>> getHistory(String cargoId);
   Future<Map<CargoStatus, int>> countByStatus();
 }
 
@@ -114,11 +114,10 @@ class SqliteCargoRepository implements CargoRepository {
   }
 
   Cargo _cargoFromJoined(Map<String, Object?> row) => Cargo(
-        id: row['id'] as int,
-        ownerId: row['owner_id'] as int,
+        id: (row['id'] as Object).toString(),
+        ownerId: (row['owner_id'] as Object).toString(),
         ownerName: row['owner_name'] as String,
         ownerPhone: row['owner_phone'] as String,
-        ownerStudentCode: row['owner_student_code'] as String,
         trackCode: row['track_code'] as String,
         description: row['description'] as String,
         status: CargoStatusText.fromString(row['status'] as String),
@@ -129,17 +128,16 @@ class SqliteCargoRepository implements CargoRepository {
       );
 
   String get _join => '''
-    SELECT c.*, u.name AS owner_name, u.phone AS owner_phone,
-           u.student_code AS owner_student_code
+    SELECT c.*, u.name AS owner_name, u.phone AS owner_phone
     FROM cargos c JOIN users u ON u.id = c.owner_id
   ''';
 
   @override
-  Future<List<Cargo>> getForUser(int ownerId) async {
+  Future<List<Cargo>> getForUser(String ownerId) async {
     final db = await _db;
     final rows = await db.rawQuery(
       '$_join WHERE c.owner_id = ? ORDER BY c.created_at DESC',
-      [ownerId],
+      [int.tryParse(ownerId)],
     );
     return _joinRows(rows);
   }
@@ -170,9 +168,12 @@ class SqliteCargoRepository implements CargoRepository {
   }
 
   @override
-  Future<Cargo?> getById(int id) async {
+  Future<Cargo?> getById(String id) async {
     final db = await _db;
-    final rows = await db.rawQuery('$_join WHERE c.id = ?', [id]);
+    final rows = await db.rawQuery(
+      '$_join WHERE c.id = ?',
+      [int.tryParse(id)],
+    );
     return rows.isEmpty ? null : _cargoFromJoined(rows.first);
   }
 
@@ -194,7 +195,7 @@ class SqliteCargoRepository implements CargoRepository {
     final now = DateTime.now().toIso8601String();
     await db.transaction((txn) async {
       final id = await txn.insert('cargos', {
-        'owner_id': owner.id,
+        'owner_id': int.tryParse(owner.id),
         'track_code': code,
         'description': description.trim(),
         'status': CargoStatus.registered.name,
@@ -214,8 +215,8 @@ class SqliteCargoRepository implements CargoRepository {
 
   @override
   Future<bool> updateCargo({
-    required int id,
-    required int ownerId,
+    required String id,
+    required String ownerId,
     required String trackCode,
     required String description,
   }) async {
@@ -224,13 +225,17 @@ class SqliteCargoRepository implements CargoRepository {
     final current = await db.query(
       'cargos',
       where: 'id = ? AND owner_id = ? AND status = ?',
-      whereArgs: [id, ownerId, CargoStatus.registered.name],
+      whereArgs: [
+        int.tryParse(id),
+        int.tryParse(ownerId),
+        CargoStatus.registered.name,
+      ],
       limit: 1,
     );
     if (current.isEmpty) return false;
     final duplicate = await db.rawQuery(
       'SELECT id FROM cargos WHERE UPPER(track_code) = ? AND id != ? LIMIT 1',
-      [code, id],
+      [code, int.tryParse(id)],
     );
     if (duplicate.isNotEmpty) return false;
     await db.update(
@@ -241,30 +246,34 @@ class SqliteCargoRepository implements CargoRepository {
         'updated_at': DateTime.now().toIso8601String(),
       },
       where: 'id = ?',
-      whereArgs: [id],
+      whereArgs: [int.tryParse(id)],
     );
     return true;
   }
 
   @override
-  Future<bool> deleteCargo(int id, int ownerId) async {
+  Future<bool> deleteCargo(String id, String ownerId) async {
     final db = await _db;
     final deleted = await db.delete(
       'cargos',
       where: 'id = ? AND owner_id = ? AND status = ?',
-      whereArgs: [id, ownerId, CargoStatus.registered.name],
+      whereArgs: [
+        int.tryParse(id),
+        int.tryParse(ownerId),
+        CargoStatus.registered.name,
+      ],
     );
     return deleted == 1;
   }
 
   @override
-  Future<bool> setWeight(int cargoId, double weight, int tariff) async {
+  Future<bool> setWeight(String cargoId, double weight, int tariff) async {
     if (weight <= 0 || weight > 1000) return false;
     final db = await _db;
     final cargo = await db.query(
       'cargos',
       where: 'id = ?',
-      whereArgs: [cargoId],
+      whereArgs: [int.tryParse(cargoId)],
       limit: 1,
     );
     if (cargo.isEmpty ||
@@ -280,19 +289,19 @@ class SqliteCargoRepository implements CargoRepository {
         'updated_at': DateTime.now().toIso8601String(),
       },
       where: 'id = ?',
-      whereArgs: [cargoId],
+      whereArgs: [int.tryParse(cargoId)],
     );
     return true;
   }
 
   @override
-  Future<bool> advanceStatus(int cargoId) async {
+  Future<bool> advanceStatus(String cargoId) async {
     final db = await _db;
     return db.transaction((txn) async {
       final rows = await txn.query(
         'cargos',
         where: 'id = ?',
-        whereArgs: [cargoId],
+        whereArgs: [int.tryParse(cargoId)],
         limit: 1,
       );
       if (rows.isEmpty) return false;
@@ -300,7 +309,6 @@ class SqliteCargoRepository implements CargoRepository {
         ...rows.first,
         'owner_name': '',
         'owner_phone': '',
-        'owner_student_code': '',
       });
       final next = CargoRules.nextStatus(cargo);
       if (next == null) return false;
@@ -313,7 +321,7 @@ class SqliteCargoRepository implements CargoRepository {
         whereArgs: [cargoId],
       );
       await txn.insert('status_history', {
-        'cargo_id': cargoId,
+        'cargo_id': int.tryParse(cargoId),
         'status': next.name,
         'changed_at': now,
       });
@@ -322,12 +330,12 @@ class SqliteCargoRepository implements CargoRepository {
   }
 
   @override
-  Future<List<StatusHistory>> getHistory(int cargoId) async {
+  Future<List<StatusHistory>> getHistory(String cargoId) async {
     final db = await _db;
     final rows = await db.query(
       'status_history',
       where: 'cargo_id = ?',
-      whereArgs: [cargoId],
+      whereArgs: [int.tryParse(cargoId)],
       orderBy: 'changed_at ASC',
     );
     return rows.map(StatusHistory.fromMap).toList();

@@ -14,7 +14,7 @@ class CargoController extends ChangeNotifier {
   bool loading = false;
   String? error;
 
-  Future<void> loadForUser(int ownerId) async {
+  Future<void> loadForUser(String ownerId) async {
     loading = true;
     error = null;
     notifyListeners();

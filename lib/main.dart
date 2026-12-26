@@ -1,16 +1,26 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
+import 'package:firebase_core/firebase_core.dart';
 
 import 'app/router.dart';
 import 'app/theme.dart';
 import 'data/repositories.dart';
+import 'data/firebase_repositories.dart';
 import 'state/auth_controller.dart';
 import 'state/cargo_controller.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  final authRepository = SqliteAuthRepository();
-  final cargoRepository = SqliteCargoRepository();
+  AuthRepository authRepository;
+  CargoRepository cargoRepository;
+  try {
+    await Firebase.initializeApp();
+    authRepository = FirebaseAuthRepository();
+    cargoRepository = FirestoreCargoRepository();
+  } catch (_) {
+    authRepository = SqliteAuthRepository();
+    cargoRepository = SqliteCargoRepository();
+  }
   final auth = AuthController(authRepository);
   await auth.restoreSession();
 

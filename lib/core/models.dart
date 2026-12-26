@@ -39,29 +39,25 @@ class AppUser {
     required this.id,
     required this.name,
     required this.phone,
-    required this.studentCode,
     required this.role,
   });
 
-  final int id;
+  final String id;
   final String name;
   final String phone;
-  final String studentCode;
   final UserRole role;
 
   Map<String, Object?> toMap() => {
         'id': id,
         'name': name,
         'phone': phone,
-        'student_code': studentCode,
         'role': role.name,
       };
 
   factory AppUser.fromMap(Map<String, Object?> map) => AppUser(
-        id: map['id'] as int,
+        id: (map['id'] as Object).toString(),
         name: map['name'] as String,
         phone: map['phone'] as String,
-        studentCode: (map['student_code'] as String?) ?? '',
         role: (map['role'] as String) == 'admin'
             ? UserRole.admin
             : UserRole.user,
@@ -74,7 +70,6 @@ class Cargo {
     required this.ownerId,
     required this.ownerName,
     required this.ownerPhone,
-    required this.ownerStudentCode,
     required this.trackCode,
     required this.description,
     required this.status,
@@ -84,11 +79,10 @@ class Cargo {
     required this.updatedAt,
   });
 
-  final int id;
-  final int ownerId;
+  final String id;
+  final String ownerId;
   final String ownerName;
   final String ownerPhone;
-  final String ownerStudentCode;
   final String trackCode;
   final String description;
   final CargoStatus status;
@@ -108,7 +102,6 @@ class Cargo {
         ownerId: ownerId,
         ownerName: ownerName,
         ownerPhone: ownerPhone,
-        ownerStudentCode: ownerStudentCode,
         trackCode: trackCode,
         description: description,
         status: status ?? this.status,
@@ -119,11 +112,10 @@ class Cargo {
       );
 
   factory Cargo.fromMap(Map<String, Object?> map) => Cargo(
-        id: map['id'] as int,
-        ownerId: map['owner_id'] as int,
+        id: (map['id'] as Object).toString(),
+        ownerId: (map['owner_id'] as Object).toString(),
         ownerName: map['owner_name'] as String,
         ownerPhone: map['owner_phone'] as String,
-        ownerStudentCode: (map['owner_student_code'] as String?) ?? '',
         trackCode: map['track_code'] as String,
         description: map['description'] as String,
         status: CargoStatusText.fromString(map['status'] as String),
@@ -142,14 +134,14 @@ class StatusHistory {
     required this.changedAt,
   });
 
-  final int id;
-  final int cargoId;
+  final String id;
+  final String cargoId;
   final CargoStatus status;
   final String changedAt;
 
   factory StatusHistory.fromMap(Map<String, Object?> map) => StatusHistory(
-        id: map['id'] as int,
-        cargoId: map['cargo_id'] as int,
+        id: (map['id'] as Object).toString(),
+        cargoId: (map['cargo_id'] as Object).toString(),
         status: CargoStatusText.fromString(map['status'] as String),
         changedAt: map['changed_at'] as String,
       );

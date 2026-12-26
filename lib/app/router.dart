@@ -42,14 +42,14 @@ GoRouter buildRouter(AuthController auth) {
       GoRoute(
         path: '/edit/:id',
         builder: (_, state) => CargoEditScreen(
-          cargoId: int.parse(state.pathParameters['id']!),
+          cargoId: state.pathParameters['id']!,
         ),
       ),
       GoRoute(path: '/admin', builder: (context, state) => const AdminHomeScreen()),
       GoRoute(
         path: '/cargo/:id',
         builder: (_, state) => CargoDetailScreen(
-          cargoId: int.parse(state.pathParameters['id']!),
+          cargoId: state.pathParameters['id']!,
         ),
       ),
       GoRoute(path: '/settings', builder: (context, state) => const SettingsScreen()),

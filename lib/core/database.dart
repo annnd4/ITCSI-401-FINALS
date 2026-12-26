@@ -18,7 +18,7 @@ class AppDatabase {
     final path = join(await getDatabasesPath(), 'cargo_app.db');
     return openDatabase(
       path,
-      version: 2,
+      version: 4,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
@@ -28,7 +28,6 @@ class AppDatabase {
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             name TEXT NOT NULL,
             phone TEXT NOT NULL UNIQUE,
-            student_code TEXT NOT NULL DEFAULT '',
             password_hash TEXT NOT NULL,
             password_salt TEXT NOT NULL,
             role TEXT NOT NULL
@@ -57,17 +56,29 @@ class AppDatabase {
             FOREIGN KEY(cargo_id) REFERENCES cargos(id) ON DELETE CASCADE
           )
         ''');
+        await db.execute('''
+          CREATE TABLE firebase_cargo_cache (
+            track_code TEXT PRIMARY KEY,
+            payload TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+          )
+        ''');
         await _seedAdmin(db);
       },
       onUpgrade: (db, oldVersion, newVersion) async {
-        if (oldVersion < 2) {
+        if (oldVersion < 3) {
+          await db.execute('''
+            CREATE TABLE IF NOT EXISTS firebase_cargo_cache (
+              track_code TEXT PRIMARY KEY,
+              payload TEXT NOT NULL,
+              updated_at TEXT NOT NULL
+            )
+          ''');
+        }
+        if (oldVersion < 4) {
           final columns = await db.rawQuery('PRAGMA table_info(users)');
-          final hasStudentCode =
-              columns.any((column) => column['name'] == 'student_code');
-          if (!hasStudentCode) {
-            await db.execute(
-              "ALTER TABLE users ADD COLUMN student_code TEXT NOT NULL DEFAULT ''",
-            );
+          if (columns.any((column) => column['name'] == 'student_code')) {
+            await db.execute('ALTER TABLE users DROP COLUMN student_code');
           }
         }
       },
@@ -82,7 +93,6 @@ class AppDatabase {
     await db.insert('users', {
       'name': 'Админ',
       'phone': phone,
-      'student_code': 'ADMIN',
       'password_hash': hash,
       'password_salt': salt,
       'role': 'admin',

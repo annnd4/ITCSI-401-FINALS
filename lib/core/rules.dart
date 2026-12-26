@@ -1,13 +1,7 @@
 import 'models.dart';
 
 class CargoRules {
-  static int tariffForStudentCode(String studentCode) {
-    final digit = int.tryParse(
-          studentCode.isEmpty ? '' : studentCode[studentCode.length - 1],
-        ) ??
-        0;
-    return 2500 + (100 * digit);
-  }
+  static const tariffPerKg = 2500;
 
   static int calculatePrice(double weight, int tariff) {
     if (weight <= 0) {
@@ -36,13 +30,6 @@ class CargoRules {
 }
 
 class Validators {
-  static String? studentCode(String? value) {
-    if (value == null || value.trim().isEmpty) {
-      return 'Оюутны кодоо оруулна уу';
-    }
-    return null;
-  }
-
   static String? phone(String? value) {
     if (value == null || value.isEmpty) return 'Утсаа оруулна уу';
     final phone = value.trim();

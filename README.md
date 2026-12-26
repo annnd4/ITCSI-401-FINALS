@@ -16,10 +16,7 @@ flutter run
 
 ## Тарифаар тооцох дүрэм
 
-- 1 кг тариф = `2500 + 100 × X`
-- Бүртгэлд оюутны код хадгалагдана.
-- X нь оюутны кодын сүүлийн цифр.
-- Жишээ: оюутны код `B221090007` бол тариф `3200₮`.
+- 1 кг тариф = `2500₮`.
 - Үнэ = жин × тариф; бүхэл төгрөгт дугуйлна.
 - Хамгийн бага үнэ `3000₮`.
 
@@ -38,7 +35,23 @@ flutter run
 - shared_preferences — нэвтрэлтийн session
 - crypto — нууц үгийн SHA-256 hash
 
-Firebase/Security Rules өдөөгөө Firebase-г хэрэгжүүлээгүй бөгөөд нээлттэй биш өргөн аппын дараагийн үе шатанд repository интерфэйсээр солигдоно.
+## Firebase холбоох
+
+1. Firebase Console дээр Android app нэмээд package name `com.example.cargo` ашиглана.
+2. Download хийгдсэн `google-services.json` файлыг `android/app/` дотор байрлуулна.
+3. iOS app бол `GoogleService-Info.plist`-ийг `ios/Runner/` дотор байрлуулна.
+4. Firebase Console → Authentication → Sign-in method → Email/Password идэвхжүүлнэ.
+5. Firebase Console → Firestore Database үүсгэж `firestore.rules` файлыг Publish хийнэ.
+6. Admin Firebase Authentication account үүсгэнэ:
+   - Email: `90000000@cargo.app`
+   - Password: `123456`
+7. Firestore `users` collection-д дээрх UID-тэй document үүсгэнэ:
+   - `name`: `Админ`
+   - `phone`: `90000000`
+   - `role`: `admin`
+8. App дотор бүртгэл хийвэл утас нь email-ийн өмнөх хэсэг болгоно. Жишээ: `99112233@cargo.app`.
+
+`firebase_core` initialize-гүй бол апп SQLite хувилбар руу fallback хийнэ. Firebase connection бэлэн бол main-д `FirebaseAuthRepository` ба `FirestoreCargoRepository` автоматаар сонгогдоно.
 
 ## Хавтасны бүтэц
 

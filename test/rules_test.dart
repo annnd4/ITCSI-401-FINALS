@@ -3,11 +3,10 @@ import 'package:cargo/core/rules.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 Cargo cargo(CargoStatus status, {double? weight}) => Cargo(
-      id: 1,
-      ownerId: 1,
+      id: '1',
+      ownerId: '1',
       ownerName: 'Test',
       ownerPhone: '99112227',
-      ownerStudentCode: 'B221090007',
       trackCode: 'ABC12345',
       description: 'Test',
       status: status,
@@ -19,23 +18,20 @@ Cargo cargo(CargoStatus status, {double? weight}) => Cargo(
 
 void main() {
   group('CargoRules', () {
-    test('tariff uses last digit of student code', () {
-      expect(CargoRules.tariffForStudentCode('B21FA1237'), 3200);
-      expect(CargoRules.tariffForStudentCode('CODE0'), 2500);
-    });
-
     test('price rounds weight times tariff', () {
-      expect(CargoRules.calculatePrice(2.5, 2500), 6250);
-      expect(CargoRules.calculatePrice(1.234, 2500), 3085);
+      expect(CargoRules.calculatePrice(2.5, CargoRules.tariffPerKg), 6250);
+      expect(CargoRules.calculatePrice(1.234, CargoRules.tariffPerKg), 3085);
     });
 
     test('price applies minimum 3000', () {
-      expect(CargoRules.calculatePrice(0.5, 2500), 3000);
+      expect(CargoRules.calculatePrice(0.5, CargoRules.tariffPerKg), 3000);
     });
 
     test('weight range is enforced', () {
-      expect(() => CargoRules.calculatePrice(0, 2500), throwsArgumentError);
-      expect(() => CargoRules.calculatePrice(1001, 2500), throwsArgumentError);
+      expect(() => CargoRules.calculatePrice(0, CargoRules.tariffPerKg),
+          throwsArgumentError);
+      expect(() => CargoRules.calculatePrice(1001, CargoRules.tariffPerKg),
+          throwsArgumentError);
     });
 
     test('only registered cargo can be edited', () {
@@ -60,11 +56,6 @@ void main() {
   });
 
   group('Validators', () {
-    test('student code validator requires a value', () {
-      expect(Validators.studentCode(''), isNotNull);
-      expect(Validators.studentCode('B221090007'), isNull);
-    });
-
     test('phone validator accepts 8 digit 6-9 prefix', () {
       expect(Validators.phone('99112233'), isNull);
       expect(Validators.phone('51234567'), isNotNull);

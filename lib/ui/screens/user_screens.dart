@@ -231,7 +231,7 @@ class _CargoAddScreenState extends State<CargoAddScreen> {
 
 class CargoEditScreen extends StatefulWidget {
   const CargoEditScreen({super.key, required this.cargoId});
-  final int cargoId;
+  final String cargoId;
 
   @override
   State<CargoEditScreen> createState() => _CargoEditScreenState();

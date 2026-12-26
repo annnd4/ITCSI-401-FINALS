@@ -1,0 +1,100 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return signedIn()
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
+    }
+
+    function isOwner(cargo) {
+      return signedIn() && cargo.owner_uid == request.auth.uid;
+    }
+
+    match /users/{uid} {
+      allow create: if signedIn()
+        && request.auth.uid == uid
+        && request.resource.data.role == 'user';
+      allow read: if signedIn() && (request.auth.uid == uid || isAdmin());
+      allow update, delete: if false;
+    }
+
+    match /cargos/{trackCode} {
+      allow read: if signedIn() && (isOwner(resource.data) || isAdmin());
+
+      allow create: if signedIn()
+        && request.resource.data.owner_uid == request.auth.uid
+        && request.resource.data.status == 'registered';
+
+      allow update: if signedIn()
+        && (
+          (
+            isOwner(resource.data)
+            && resource.data.status == 'registered'
+            && request.resource.data.owner_uid == resource.data.owner_uid
+            && request.resource.data.status == 'registered'
+          )
+          ||
+          (
+            isAdmin()
+            && request.resource.data.diff(resource.data).affectedKeys()
+              .hasOnly(['status', 'weight', 'price', 'updated_at'])
+            && (
+              (
+                resource.data.status == 'registered'
+                && request.resource.data.status == 'atWarehouse'
+                && request.resource.data.weight == resource.data.weight
+              )
+              ||
+              (
+                resource.data.status == 'atWarehouse'
+                && request.resource.data.status == 'atWarehouse'
+                && request.resource.data.weight is number
+                && request.resource.data.weight > 0
+                && request.resource.data.weight <= 1000
+              )
+              ||
+              (
+                resource.data.status == 'atWarehouse'
+                && request.resource.data.status == 'inTransit'
+                && resource.data.weight is number
+                && resource.data.weight > 0
+              )
+              ||
+              (
+                resource.data.status == 'inTransit'
+                && request.resource.data.status == 'arrivedAtUb'
+              )
+              ||
+              (
+                resource.data.status == 'arrivedAtUb'
+                && request.resource.data.status == 'delivered'
+              )
+            )
+          )
+        );
+
+      allow delete: if signedIn()
+        && isOwner(resource.data)
+        && resource.data.status == 'registered';
+
+      match /history/{historyId} {
+        allow read: if signedIn()
+          && (isOwner(get(/databases/$(database)/documents/cargos/$(trackCode)).data) || isAdmin());
+        allow create: if signedIn()
+          && (
+            isAdmin()
+            ||
+            (
+              isOwner(get(/databases/$(database)/documents/cargos/$(trackCode)).data)
+              && request.resource.data.status == 'registered'
+            )
+          );
+        allow update, delete: if false;
+      }
+    }
+  }
+}
