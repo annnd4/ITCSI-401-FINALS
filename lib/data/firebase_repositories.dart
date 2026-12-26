@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:sqflite/sqflite.dart';
+
 import 'dart:convert';
 
 import '../core/models.dart';
@@ -11,14 +12,41 @@ import 'repositories.dart';
 String phoneEmail(String phone) => '${phone.trim()}@cargo.app';
 
 class FirebaseAuthRepository implements AuthRepository {
-  FirebaseAuthRepository({
-    FirebaseAuth? auth,
-    FirebaseFirestore? firestore,
-  })  : _auth = auth ?? FirebaseAuth.instance,
-        _firestore = firestore ?? FirebaseFirestore.instance;
+  FirebaseAuthRepository({FirebaseAuth? auth, FirebaseFirestore? firestore})
+    : _auth = auth ?? FirebaseAuth.instance,
+      _firestore = firestore ?? FirebaseFirestore.instance;
 
   final FirebaseAuth _auth;
   final FirebaseFirestore _firestore;
+
+  @override
+  Future<String?> currentUserId() async => _auth.currentUser?.uid;
+
+  @override
+  Future<void> signOut() => _auth.signOut();
+
+  Future<int> _assignPricingId(
+    DocumentReference<Map<String, dynamic>> profileRef,
+    String uid,
+  ) {
+    return _firestore.runTransaction<int>((transaction) async {
+      final profile = await transaction.get(profileRef);
+      final currentId = profile.data()?['pricing_id'] as int?;
+      if (currentId != null) return currentId;
+      for (var attempt = 0; attempt < 10; attempt++) {
+        final candidate = CargoRules.generatePricingId();
+        final reservationRef = _firestore
+            .collection('pricing_ids')
+            .doc('$candidate');
+        final reservation = await transaction.get(reservationRef);
+        if (reservation.exists) continue;
+        transaction.set(reservationRef, {'uid': uid});
+        transaction.update(profileRef, {'pricing_id': candidate});
+        return candidate;
+      }
+      throw StateError('Давхцаагүй хэрэглэгчийн ID үүсгэж чадсангүй');
+    });
+  }
 
   @override
   Future<AppUser?> register({
@@ -33,16 +61,34 @@ class FirebaseAuthRepository implements AuthRepository {
         password: password,
       );
       final uid = credential.user!.uid;
-      await _firestore.collection('users').doc(uid).set({
-        'name': name.trim(),
-        'phone': phone.trim(),
-        'role': 'user',
+      final profileRef = _firestore.collection('users').doc(uid);
+      final pricingId = await _firestore.runTransaction<int>((
+        transaction,
+      ) async {
+        for (var attempt = 0; attempt < 10; attempt++) {
+          final candidate = CargoRules.generatePricingId();
+          final reservationRef = _firestore
+              .collection('pricing_ids')
+              .doc('$candidate');
+          final reservation = await transaction.get(reservationRef);
+          if (reservation.exists) continue;
+          transaction.set(reservationRef, {'uid': uid});
+          transaction.set(profileRef, {
+            'name': name.trim(),
+            'phone': phone.trim(),
+            'pricing_id': candidate,
+            'role': 'user',
+          });
+          return candidate;
+        }
+        throw StateError('Давхцаагүй хэрэглэгчийн ID үүсгэж чадсангүй');
       });
       await credential.user!.updateDisplayName(name.trim());
       return AppUser(
         id: uid,
         name: name.trim(),
         phone: phone.trim(),
+        pricingId: pricingId,
         role: UserRole.user,
       );
     } on FirebaseAuthException {
@@ -72,44 +118,44 @@ class FirebaseAuthRepository implements AuthRepository {
     final snapshot = await _firestore.collection('users').doc(id).get();
     if (!snapshot.exists) return null;
     final data = snapshot.data()!;
+    final pricingId =
+        data['pricing_id'] as int? ??
+        await _assignPricingId(snapshot.reference, id);
     return AppUser(
       id: id,
       name: data['name'] as String,
       phone: data['phone'] as String,
+      pricingId: pricingId,
       role: data['role'] == 'admin' ? UserRole.admin : UserRole.user,
     );
   }
 }
 
 class FirestoreCargoRepository implements CargoRepository {
-  FirestoreCargoRepository({
-    FirebaseFirestore? firestore,
-  }) : _firestore = firestore ?? FirebaseFirestore.instance;
+  FirestoreCargoRepository({FirebaseFirestore? firestore})
+    : _firestore = firestore ?? FirebaseFirestore.instance;
 
   final FirebaseFirestore _firestore;
 
   Future<void> _mirrorUpsert(Cargo cargo) async {
     final db = await AppDatabase.instance.database;
-    await db.insert(
-      'firebase_cargo_cache',
-      {
-        'track_code': cargo.trackCode,
-        'payload': jsonEncode({
-          'id': cargo.id,
-          'owner_uid': cargo.ownerId,
-          'owner_name': cargo.ownerName,
-          'owner_phone': cargo.ownerPhone,
-          'description': cargo.description,
-          'status': cargo.status.name,
-          'weight': cargo.weight,
-          'price': cargo.price,
-          'created_at': cargo.createdAt,
-          'updated_at': cargo.updatedAt,
-        }),
+    await db.insert('firebase_cargo_cache', {
+      'track_code': cargo.trackCode,
+      'payload': jsonEncode({
+        'id': cargo.id,
+        'owner_uid': cargo.ownerId,
+        'owner_name': cargo.ownerName,
+        'owner_phone': cargo.ownerPhone,
+        'owner_pricing_id': cargo.ownerPricingId,
+        'description': cargo.description,
+        'status': cargo.status.name,
+        'weight': cargo.weight,
+        'price': cargo.price,
+        'created_at': cargo.createdAt,
         'updated_at': cargo.updatedAt,
-      },
-      conflictAlgorithm: ConflictAlgorithm.replace,
-    );
+      }),
+      'updated_at': cargo.updatedAt,
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
   }
 
   Future<void> _mirrorDelete(String trackCode) async {
@@ -134,6 +180,7 @@ class FirestoreCargoRepository implements CargoRepository {
         ownerId: data['owner_uid'] as String,
         ownerName: data['owner_name'] as String,
         ownerPhone: data['owner_phone'] as String,
+        ownerPricingId: data['owner_pricing_id'] as int? ?? 10000000,
         trackCode: data['id'] as String,
         description: data['description'] as String,
         status: CargoStatusText.fromString(data['status'] as String),
@@ -145,15 +192,14 @@ class FirestoreCargoRepository implements CargoRepository {
     }).toList();
   }
 
-  Cargo _cargoFromDocument(
-    DocumentSnapshot<Map<String, dynamic>> document,
-  ) {
+  Cargo _cargoFromDocument(DocumentSnapshot<Map<String, dynamic>> document) {
     final data = document.data()!;
     return Cargo(
       id: document.id,
       ownerId: data['owner_uid'] as String,
       ownerName: data['owner_name'] as String,
       ownerPhone: data['owner_phone'] as String,
+      ownerPricingId: data['owner_pricing_id'] as int? ?? 10000000,
       trackCode: document.id,
       description: data['description'] as String,
       status: CargoStatusText.fromString(data['status'] as String),
@@ -184,13 +230,9 @@ class FirestoreCargoRepository implements CargoRepository {
   }
 
   @override
-  Future<List<Cargo>> getAll({
-    String query = '',
-    CargoStatus? status,
-  }) async {
+  Future<List<Cargo>> getAll({String query = '', CargoStatus? status}) async {
     try {
-      Query<Map<String, dynamic>> request =
-          _firestore.collection('cargos');
+      Query<Map<String, dynamic>> request = _firestore.collection('cargos');
       if (status != null) {
         request = request.where('status', isEqualTo: status.name);
       }
@@ -227,8 +269,10 @@ class FirestoreCargoRepository implements CargoRepository {
   @override
   Future<Cargo?> getById(String id) async {
     try {
-      final document =
-          await _firestore.collection('cargos').doc(id.toUpperCase()).get();
+      final document = await _firestore
+          .collection('cargos')
+          .doc(id.toUpperCase())
+          .get();
       if (!document.exists) return null;
       final cargo = _cargoFromDocument(document);
       await _mirrorUpsert(cargo);
@@ -259,6 +303,7 @@ class FirestoreCargoRepository implements CargoRepository {
           'owner_uid': owner.id,
           'owner_name': owner.name,
           'owner_phone': owner.phone,
+          'owner_pricing_id': owner.pricingId,
           'description': description.trim(),
           'status': CargoStatus.registered.name,
           'weight': null,
@@ -266,8 +311,9 @@ class FirestoreCargoRepository implements CargoRepository {
           'created_at': now,
           'updated_at': now,
         });
-        final historyRef =
-            cargoRef.collection('history').doc('${now}_registered');
+        final historyRef = cargoRef
+            .collection('history')
+            .doc('${now}_registered');
         transaction.set(historyRef, {
           'status': CargoStatus.registered.name,
           'changed_at': now,
@@ -278,6 +324,15 @@ class FirestoreCargoRepository implements CargoRepository {
       return true;
     } on StateError {
       return false;
+    } on FirebaseException catch (error) {
+      if (error.code == 'permission-denied') {
+        throw const CargoRepositoryException(
+          'Firestore зөвшөөрөл дутуу байна. firestore.rules-ийг Firebase төсөлд нийтэлнэ үү.',
+        );
+      }
+      throw CargoRepositoryException(
+        'Ачааг Firestore-д хадгалж чадсангүй (${error.code}).',
+      );
     }
   }
 
@@ -301,8 +356,9 @@ class FirestoreCargoRepository implements CargoRepository {
           throw StateError('forbidden');
         }
         if (newCode != oldCode) {
-          final duplicate =
-              await transaction.get(_firestore.collection('cargos').doc(newCode));
+          final duplicate = await transaction.get(
+            _firestore.collection('cargos').doc(newCode),
+          );
           if (duplicate.exists) throw StateError('duplicate');
         }
       });
@@ -313,14 +369,17 @@ class FirestoreCargoRepository implements CargoRepository {
         data['description'] = description.trim();
         data['updated_at'] = DateTime.now().toIso8601String();
         await _firestore.runTransaction((transaction) async {
-          final duplicate =
-              await transaction.get(_firestore.collection('cargos').doc(newCode));
+          final duplicate = await transaction.get(
+            _firestore.collection('cargos').doc(newCode),
+          );
           if (duplicate.exists) throw StateError('duplicate');
           transaction.set(_firestore.collection('cargos').doc(newCode), data);
           transaction.delete(oldRef);
-          for (final history in await oldRef.collection('history').get().then(
-                (value) => value.docs,
-              )) {
+          for (final history
+              in await oldRef
+                  .collection('history')
+                  .get()
+                  .then((value) => value.docs)) {
             transaction.set(
               _firestore
                   .collection('cargos')
@@ -338,8 +397,7 @@ class FirestoreCargoRepository implements CargoRepository {
         });
       }
       await _mirrorDelete(oldCode);
-      final updatedRef =
-          _firestore.collection('cargos').doc(newCode);
+      final updatedRef = _firestore.collection('cargos').doc(newCode);
       final updated = await updatedRef.get();
       if (updated.exists) {
         await _mirrorUpsert(_cargoFromDocument(updated));
@@ -414,6 +472,7 @@ class FirestoreCargoRepository implements CargoRepository {
           ownerId: data['owner_uid'] as String,
           ownerName: data['owner_name'] as String,
           ownerPhone: data['owner_phone'] as String,
+          ownerPricingId: data['owner_pricing_id'] as int? ?? 10000000,
           trackCode: ref.id,
           description: data['description'] as String,
           status: CargoStatusText.fromString(data['status'] as String),
@@ -428,10 +487,7 @@ class FirestoreCargoRepository implements CargoRepository {
           throw StateError('weight');
         }
         final now = DateTime.now().toIso8601String();
-        transaction.update(ref, {
-          'status': next.name,
-          'updated_at': now,
-        });
+        transaction.update(ref, {'status': next.name, 'updated_at': now});
         transaction.set(ref.collection('history').doc('${now}_${next.name}'), {
           'status': next.name,
           'changed_at': now,
@@ -472,12 +528,11 @@ class FirestoreCargoRepository implements CargoRepository {
   @override
   Future<Map<CargoStatus, int>> countByStatus() async {
     final snapshot = await _firestore.collection('cargos').get();
-    final result = {
-      for (final status in CargoStatus.values) status: 0,
-    };
+    final result = {for (final status in CargoStatus.values) status: 0};
     for (final document in snapshot.docs) {
-      final status =
-          CargoStatusText.fromString(document.data()['status'] as String);
+      final status = CargoStatusText.fromString(
+        document.data()['status'] as String,
+      );
       result[status] = (result[status] ?? 0) + 1;
     }
     return result;

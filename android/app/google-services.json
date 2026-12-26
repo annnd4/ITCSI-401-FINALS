@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "991156494600",
+    "project_id": "itcsi-401-finals",
+    "storage_bucket": "itcsi-401-finals.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:991156494600:android:ffbdb44bb4a4f733244cbd",
+        "android_client_info": {
+          "package_name": "com.example.cargo"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDn_aQCOSgv8IWy3ONRJz9KbG6d81m-J0E"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

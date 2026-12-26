@@ -8,10 +8,12 @@ class CargoCard extends StatelessWidget {
     super.key,
     required this.cargo,
     required this.onTap,
+    this.showOwner = false,
   });
 
   final Cargo cargo;
   final VoidCallback onTap;
+  final bool showOwner;
 
   @override
   Widget build(BuildContext context) {
@@ -36,8 +38,10 @@ class CargoCard extends StatelessWidget {
                   color: AppTheme.cream,
                   borderRadius: BorderRadius.circular(10),
                 ),
-                child: const Icon(Icons.inventory_2_outlined,
-                    color: AppTheme.red),
+                child: const Icon(
+                  Icons.inventory_2_outlined,
+                  color: AppTheme.red,
+                ),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -61,6 +65,18 @@ class CargoCard extends StatelessWidget {
                         fontSize: 13,
                       ),
                     ),
+                    if (showOwner) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        '${cargo.ownerName} · ${cargo.ownerPhone}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Color(0xFF777777),
+                          fontSize: 12,
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -118,11 +134,7 @@ class StatusBadge extends StatelessWidget {
 }
 
 class EmptyState extends StatelessWidget {
-  const EmptyState({
-    super.key,
-    required this.title,
-    required this.message,
-  });
+  const EmptyState({super.key, required this.title, required this.message});
   final String title;
   final String message;
 
@@ -134,15 +146,22 @@ class EmptyState extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.inbox_outlined, size: 48, color: Color(0xFFAAA69D)),
+            const Icon(
+              Icons.inbox_outlined,
+              size: 48,
+              color: Color(0xFFAAA69D),
+            ),
             const SizedBox(height: 12),
-            Text(title,
-                style:
-                    const TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+            Text(
+              title,
+              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+            ),
             const SizedBox(height: 6),
-            Text(message,
-                textAlign: TextAlign.center,
-                style: const TextStyle(color: Color(0xFF777777))),
+            Text(
+              message,
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: Color(0xFF777777)),
+            ),
           ],
         ),
       ),

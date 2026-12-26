@@ -17,17 +17,51 @@ service cloud.firestore {
     match /users/{uid} {
       allow create: if signedIn()
         && request.auth.uid == uid
-        && request.resource.data.role == 'user';
+        && request.resource.data.role == 'user'
+        && request.resource.data.pricing_id is int
+        && request.resource.data.pricing_id >= 10000000
+        && request.resource.data.pricing_id < 100000000;
       allow read: if signedIn() && (request.auth.uid == uid || isAdmin());
+      allow update: if signedIn()
+        && request.auth.uid == uid
+        && !resource.data.keys().hasAny(['pricing_id'])
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['pricing_id'])
+        && request.resource.data.pricing_id is int
+        && request.resource.data.pricing_id >= 10000000
+        && request.resource.data.pricing_id < 100000000;
+      allow delete: if false;
+    }
+
+    match /pricing_ids/{pricingId} {
+      allow read: if signedIn();
+      allow create: if signedIn()
+        && pricingId.matches('^[0-9]{8}$')
+        && request.resource.data.keys().hasOnly(['uid'])
+        && request.resource.data.uid == request.auth.uid
+        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid))
+          .data.pricing_id == int(pricingId);
       allow update, delete: if false;
     }
 
     match /cargos/{trackCode} {
-      allow read: if signedIn() && (isOwner(resource.data) || isAdmin());
+      allow get: if signedIn()
+        && (
+          !exists(/databases/$(database)/documents/cargos/$(trackCode))
+          || isOwner(resource.data)
+          || isAdmin()
+        );
+      allow list: if signedIn() && (isOwner(resource.data) || isAdmin());
 
       allow create: if signedIn()
         && request.resource.data.owner_uid == request.auth.uid
-        && request.resource.data.status == 'registered';
+        && request.resource.data.status == 'registered'
+        && request.resource.data.owner_name
+          == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.name
+        && request.resource.data.owner_phone
+          == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.phone
+        && request.resource.data.owner_pricing_id
+          == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.pricing_id;
 
       allow update: if signedIn()
         && (
@@ -86,10 +120,18 @@ service cloud.firestore {
           && (isOwner(get(/databases/$(database)/documents/cargos/$(trackCode)).data) || isAdmin());
         allow create: if signedIn()
           && (
-            isAdmin()
+            (
+              isAdmin()
+              && request.resource.data.status
+                == getAfter(/databases/$(database)/documents/cargos/$(trackCode)).data.status
+              && request.resource.data.status
+                != get(/databases/$(database)/documents/cargos/$(trackCode)).data.status
+            )
             ||
             (
-              isOwner(get(/databases/$(database)/documents/cargos/$(trackCode)).data)
+              !exists(/databases/$(database)/documents/cargos/$(trackCode))
+              && getAfter(/databases/$(database)/documents/cargos/$(trackCode))
+                .data.owner_uid == request.auth.uid
               && request.resource.data.status == 'registered'
             )
           );

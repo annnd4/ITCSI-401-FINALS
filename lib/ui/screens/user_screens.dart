@@ -43,13 +43,18 @@ class _UserHomeScreenState extends State<UserHomeScreen> {
         title: const Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text('CARGO',
-                style: TextStyle(
-                    color: AppTheme.red,
-                    fontWeight: FontWeight.w900,
-                    fontSize: 14)),
-            Text('Ачаа',
-                style: TextStyle(fontSize: 12, color: Color(0xFF777777))),
+            Text(
+              'CARGO',
+              style: TextStyle(
+                color: AppTheme.red,
+                fontWeight: FontWeight.w900,
+                fontSize: 14,
+              ),
+            ),
+            Text(
+              'Ачаа',
+              style: TextStyle(fontSize: 12, color: Color(0xFF777777)),
+            ),
           ],
         ),
         actions: [
@@ -65,57 +70,56 @@ class _UserHomeScreenState extends State<UserHomeScreen> {
         child: cargo.loading
             ? const Center(child: CircularProgressIndicator())
             : cargo.error != null
-                ? Center(child: Text(cargo.error!))
-                : ListView(
-                    physics: const AlwaysScrollableScrollPhysics(),
-                    padding: const EdgeInsets.all(16),
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.all(18),
-                        decoration: BoxDecoration(
-                          color: AppTheme.red,
-                          borderRadius: BorderRadius.circular(14),
+            ? Center(child: Text(cargo.error!))
+            : ListView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.all(16),
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(18),
+                    decoration: BoxDecoration(
+                      color: AppTheme.red,
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Төлөөгүй төлбөр',
+                          style: TextStyle(color: Colors.white70),
                         ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Text(
-                              'Төлөөгүй төлбөр',
-                              style: TextStyle(color: Colors.white70),
-                            ),
-                            const SizedBox(height: 6),
-                            Text(
-                              '$unpaid₮',
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 25,
-                                fontWeight: FontWeight.w900,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 20),
-                      const Text(
-                        'Миний ачаанууд',
-                        style: TextStyle(
-                            fontSize: 18, fontWeight: FontWeight.w800),
-                      ),
-                      const SizedBox(height: 10),
-                      if (cargo.cargos.isEmpty)
-                        const EmptyState(
-                          title: 'Ачаа байхгүй',
-                          message: 'Шинэ ачаа бүртгүүлж эхлээрэй',
-                        )
-                      else
-                        ...cargo.cargos.map(
-                          (item) => CargoCard(
-                            cargo: item,
-                            onTap: () => context.push('/cargo/${item.id}'),
+                        const SizedBox(height: 6),
+                        Text(
+                          '$unpaid₮',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 25,
+                            fontWeight: FontWeight.w900,
                           ),
                         ),
-                    ],
+                      ],
+                    ),
                   ),
+                  const SizedBox(height: 20),
+                  const Text(
+                    'Миний ачаанууд',
+                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+                  ),
+                  const SizedBox(height: 10),
+                  if (cargo.cargos.isEmpty)
+                    const EmptyState(
+                      title: 'Ачаа байхгүй',
+                      message: 'Шинэ ачаа бүртгүүлж эхлээрэй',
+                    )
+                  else
+                    ...cargo.cargos.map(
+                      (item) => CargoCard(
+                        cargo: item,
+                        onTap: () => context.push('/cargo/${item.id}'),
+                      ),
+                    ),
+                ],
+              ),
       ),
       floatingActionButton: FloatingActionButton(
         backgroundColor: AppTheme.red,
@@ -156,8 +160,10 @@ class _CargoAddScreenState extends State<CargoAddScreen> {
           icon: const Icon(Icons.arrow_back_ios_new),
           onPressed: () => context.pop(),
         ),
-        title: const Text('Ачаа нэмэх',
-            style: TextStyle(fontWeight: FontWeight.w800)),
+        title: const Text(
+          'Ачаа нэмэх',
+          style: TextStyle(fontWeight: FontWeight.w800),
+        ),
       ),
       body: Form(
         key: _formKey,
@@ -181,8 +187,9 @@ class _CargoAddScreenState extends State<CargoAddScreen> {
                 labelText: 'Барааны тайлбар',
                 hintText: 'Барааны нэр, тоо ширхэг',
               ),
-              validator: (value) =>
-                  value == null || value.trim().isEmpty ? 'Тайлбар оруулна уу' : null,
+              validator: (value) => value == null || value.trim().isEmpty
+                  ? 'Тайлбар оруулна уу'
+                  : null,
             ),
             const SizedBox(height: 24),
             ElevatedButton(
@@ -194,19 +201,29 @@ class _CargoAddScreenState extends State<CargoAddScreen> {
                       final repository = context.read<CargoRepository>();
                       final cargoController = context.read<CargoController>();
                       final ownerId = auth.user!.id;
-                      final success =
-                          await repository.createCargo(
-                                owner: auth.user!,
-                                trackCode: _track.text,
-                                description: _description.text,
-                              );
+                      late final bool success;
+                      try {
+                        success = await repository.createCargo(
+                          owner: auth.user!,
+                          trackCode: _track.text,
+                          description: _description.text,
+                        );
+                      } on CargoRepositoryException catch (error) {
+                        if (mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(content: Text(error.message)),
+                          );
+                        }
+                        return;
+                      } finally {
+                        if (mounted) setState(() => _saving = false);
+                      }
                       if (!mounted) return;
-                      setState(() => _saving = false);
                       if (!success) {
                         ScaffoldMessenger.of(context).showSnackBar(
                           const SnackBar(
-                              content:
-                                  Text('Трак код давхардаж байна')),
+                            content: Text('Трак код давхардаж байна'),
+                          ),
                         );
                         return;
                       }
@@ -218,7 +235,9 @@ class _CargoAddScreenState extends State<CargoAddScreen> {
                       width: 22,
                       height: 22,
                       child: CircularProgressIndicator(
-                          strokeWidth: 2, color: Colors.white),
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
                     )
                   : const Text('+ Ачаа нэмэх'),
             ),
@@ -274,8 +293,7 @@ class _CargoEditScreenState extends State<CargoEditScreen> {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
     if (_cargo == null || !CargoRules.canEdit(_cargo!)) {
-      return const Scaffold(
-          body: Center(child: Text('Ачааг засах боломжгүй')));
+      return const Scaffold(body: Center(child: Text('Ачааг засах боломжгүй')));
     }
     final auth = context.read<AuthController>();
     return Scaffold(
@@ -302,8 +320,9 @@ class _CargoEditScreenState extends State<CargoEditScreen> {
               controller: _description,
               maxLines: 4,
               decoration: const InputDecoration(labelText: 'Барааны тайлбар'),
-              validator: (value) =>
-                  value == null || value.trim().isEmpty ? 'Тайлбар оруулна уу' : null,
+              validator: (value) => value == null || value.trim().isEmpty
+                  ? 'Тайлбар оруулна уу'
+                  : null,
             ),
             const SizedBox(height: 24),
             ElevatedButton(
@@ -312,17 +331,20 @@ class _CargoEditScreenState extends State<CargoEditScreen> {
                 final repository = context.read<CargoRepository>();
                 final cargoController = context.read<CargoController>();
                 final ownerId = auth.user!.id;
-                final success =
-                    await repository.updateCargo(
-                          id: widget.cargoId,
-                          ownerId: ownerId,
-                          trackCode: _track.text,
-                          description: _description.text,
-                        );
+                final success = await repository.updateCargo(
+                  id: widget.cargoId,
+                  ownerId: ownerId,
+                  trackCode: _track.text,
+                  description: _description.text,
+                );
                 if (!mounted) return;
                 if (!success) {
                   ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Засах боломжгүй эсвэл код давхардаж байна')),
+                    const SnackBar(
+                      content: Text(
+                        'Засах боломжгүй эсвэл код давхардаж байна',
+                      ),
+                    ),
                   );
                   return;
                 }
@@ -366,12 +388,24 @@ class SettingsScreen extends StatelessWidget {
             title: Text(auth.user?.name ?? ''),
             subtitle: Text(auth.user?.phone ?? ''),
           ),
+          if (auth.user != null)
+            ListTile(
+              leading: const Icon(Icons.badge_outlined),
+              title: Text('Таны ID: ${auth.user!.pricingId}'),
+              subtitle: Text(
+                'Тариф: ${CargoRules.tariffForPricingId(auth.user!.pricingId)}₮/кг',
+              ),
+            ),
           const Divider(),
           ListTile(
             leading: const Icon(Icons.logout, color: AppTheme.red),
-            title: const Text('Гарах',
-                style: TextStyle(
-                    color: AppTheme.red, fontWeight: FontWeight.w700)),
+            title: const Text(
+              'Гарах',
+              style: TextStyle(
+                color: AppTheme.red,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
             onTap: () async {
               await auth.logout();
               if (context.mounted) context.go('/login');

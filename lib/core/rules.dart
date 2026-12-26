@@ -1,7 +1,15 @@
 import 'models.dart';
 
+import 'dart:math';
+
 class CargoRules {
-  static const tariffPerKg = 2500;
+  static int generatePricingId([Random? random]) {
+    final source = random ?? Random.secure();
+    return 10000000 + source.nextInt(90000000);
+  }
+
+  static int tariffForPricingId(int pricingId) =>
+      2500 + (100 * (pricingId % 10));
 
   static int calculatePrice(double weight, int tariff) {
     if (weight <= 0) {
@@ -14,11 +22,14 @@ class CargoRules {
     return rounded < 3000 ? 3000 : rounded;
   }
 
-  static bool canEdit(Cargo cargo) =>
-      cargo.status == CargoStatus.registered;
+  static bool canEdit(Cargo cargo) => cargo.status == CargoStatus.registered;
 
-  static bool canAdvance(Cargo cargo) =>
-      cargo.status.indexValue < CargoStatus.delivered.indexValue;
+  static bool canAdvance(Cargo cargo) {
+    if (cargo.status == CargoStatus.atWarehouse && cargo.weight == null) {
+      return false;
+    }
+    return cargo.status.indexValue < CargoStatus.delivered.indexValue;
+  }
 
   static CargoStatus? nextStatus(Cargo cargo) {
     if (!canAdvance(cargo)) return null;

@@ -1,10 +1,19 @@
 import 'package:sqflite/sqflite.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/database.dart';
 import '../core/models.dart';
 import '../core/rules.dart';
 
+class CargoRepositoryException implements Exception {
+  const CargoRepositoryException(this.message);
+
+  final String message;
+}
+
 abstract class AuthRepository {
+  Future<String?> currentUserId();
+  Future<void> signOut();
   Future<AppUser?> register({
     required String name,
     required String phone,
@@ -18,34 +27,59 @@ class SqliteAuthRepository implements AuthRepository {
   Future<Database> get _db => AppDatabase.instance.database;
 
   @override
+  Future<String?> currentUserId() async {
+    final preferences = await SharedPreferences.getInstance();
+    return preferences.getString('session_user_id');
+  }
+
+  @override
+  Future<void> signOut() async {}
+
+  @override
   Future<AppUser?> register({
     required String name,
     required String phone,
     required String password,
   }) async {
     final db = await _db;
-    final exists = await db.query(
-      'users',
-      where: 'phone = ?',
-      whereArgs: [phone],
-      limit: 1,
-    );
-    if (exists.isNotEmpty) return null;
-    final salt = DateTime.now().microsecondsSinceEpoch.toString();
-    final hash = AppDatabase.instance.hashPassword(salt, password);
-    final id = await db.insert('users', {
-      'name': name.trim(),
-      'phone': phone.trim(),
-      'password_hash': hash,
-      'password_salt': salt,
-      'role': 'user',
+    return db.transaction((txn) async {
+      final exists = await txn.query(
+        'users',
+        where: 'phone = ?',
+        whereArgs: [phone.trim()],
+        limit: 1,
+      );
+      if (exists.isNotEmpty) return null;
+      final salt = DateTime.now().microsecondsSinceEpoch.toString();
+      final hash = AppDatabase.instance.hashPassword(salt, password);
+      for (var attempt = 0; attempt < 10; attempt++) {
+        final pricingId = CargoRules.generatePricingId();
+        final duplicatePricingId = await txn.query(
+          'users',
+          columns: ['id'],
+          where: 'pricing_id = ?',
+          whereArgs: [pricingId],
+          limit: 1,
+        );
+        if (duplicatePricingId.isNotEmpty) continue;
+        final id = await txn.insert('users', {
+          'name': name.trim(),
+          'phone': phone.trim(),
+          'pricing_id': pricingId,
+          'password_hash': hash,
+          'password_salt': salt,
+          'role': 'user',
+        });
+        return AppUser(
+          id: id.toString(),
+          name: name.trim(),
+          phone: phone.trim(),
+          pricingId: pricingId,
+          role: UserRole.user,
+        );
+      }
+      throw StateError('Давхцаагүй хэрэглэгчийн ID үүсгэж чадсангүй');
     });
-    return AppUser(
-      id: id.toString(),
-      name: name.trim(),
-      phone: phone.trim(),
-      role: UserRole.user,
-    );
   }
 
   @override
@@ -83,10 +117,7 @@ class SqliteAuthRepository implements AuthRepository {
 
 abstract class CargoRepository {
   Future<List<Cargo>> getForUser(String ownerId);
-  Future<List<Cargo>> getAll({
-    String query = '',
-    CargoStatus? status,
-  });
+  Future<List<Cargo>> getAll({String query = '', CargoStatus? status});
   Future<Cargo?> getById(String id);
   Future<bool> createCargo({
     required AppUser owner,
@@ -114,21 +145,23 @@ class SqliteCargoRepository implements CargoRepository {
   }
 
   Cargo _cargoFromJoined(Map<String, Object?> row) => Cargo(
-        id: (row['id'] as Object).toString(),
-        ownerId: (row['owner_id'] as Object).toString(),
-        ownerName: row['owner_name'] as String,
-        ownerPhone: row['owner_phone'] as String,
-        trackCode: row['track_code'] as String,
-        description: row['description'] as String,
-        status: CargoStatusText.fromString(row['status'] as String),
-        weight: row['weight'] == null ? null : (row['weight'] as num).toDouble(),
-        price: row['price'] == null ? null : row['price'] as int,
-        createdAt: row['created_at'] as String,
-        updatedAt: row['updated_at'] as String,
-      );
+    id: (row['id'] as Object).toString(),
+    ownerId: (row['owner_id'] as Object).toString(),
+    ownerName: row['owner_name'] as String,
+    ownerPhone: row['owner_phone'] as String,
+    ownerPricingId: row['owner_pricing_id'] as int,
+    trackCode: row['track_code'] as String,
+    description: row['description'] as String,
+    status: CargoStatusText.fromString(row['status'] as String),
+    weight: row['weight'] == null ? null : (row['weight'] as num).toDouble(),
+    price: row['price'] == null ? null : row['price'] as int,
+    createdAt: row['created_at'] as String,
+    updatedAt: row['updated_at'] as String,
+  );
 
   String get _join => '''
-    SELECT c.*, u.name AS owner_name, u.phone AS owner_phone
+    SELECT c.*, u.name AS owner_name, u.phone AS owner_phone,
+           u.pricing_id AS owner_pricing_id
     FROM cargos c JOIN users u ON u.id = c.owner_id
   ''';
 
@@ -143,10 +176,7 @@ class SqliteCargoRepository implements CargoRepository {
   }
 
   @override
-  Future<List<Cargo>> getAll({
-    String query = '',
-    CargoStatus? status,
-  }) async {
+  Future<List<Cargo>> getAll({String query = '', CargoStatus? status}) async {
     final db = await _db;
     final clauses = <String>[];
     final args = <Object?>[];
@@ -170,10 +200,7 @@ class SqliteCargoRepository implements CargoRepository {
   @override
   Future<Cargo?> getById(String id) async {
     final db = await _db;
-    final rows = await db.rawQuery(
-      '$_join WHERE c.id = ?',
-      [int.tryParse(id)],
-    );
+    final rows = await db.rawQuery('$_join WHERE c.id = ?', [int.tryParse(id)]);
     return rows.isEmpty ? null : _cargoFromJoined(rows.first);
   }
 
@@ -309,6 +336,7 @@ class SqliteCargoRepository implements CargoRepository {
         ...rows.first,
         'owner_name': '',
         'owner_phone': '',
+        'owner_pricing_id': 10000000,
       });
       final next = CargoRules.nextStatus(cargo);
       if (next == null) return false;
@@ -347,9 +375,7 @@ class SqliteCargoRepository implements CargoRepository {
     final rows = await db.rawQuery(
       'SELECT status, COUNT(*) AS count FROM cargos GROUP BY status',
     );
-    final result = {
-      for (final status in CargoStatus.values) status: 0,
-    };
+    final result = {for (final status in CargoStatus.values) status: 0};
     for (final row in rows) {
       final status = CargoStatusText.fromString(row['status'] as String);
       result[status] = row['count'] as int;

@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:crypto/crypto.dart';
 import 'package:path/path.dart';
@@ -18,7 +19,7 @@ class AppDatabase {
     final path = join(await getDatabasesPath(), 'cargo_app.db');
     return openDatabase(
       path,
-      version: 4,
+      version: 5,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
@@ -28,6 +29,7 @@ class AppDatabase {
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             name TEXT NOT NULL,
             phone TEXT NOT NULL UNIQUE,
+            pricing_id INTEGER NOT NULL UNIQUE,
             password_hash TEXT NOT NULL,
             password_salt TEXT NOT NULL,
             role TEXT NOT NULL
@@ -81,6 +83,41 @@ class AppDatabase {
             await db.execute('ALTER TABLE users DROP COLUMN student_code');
           }
         }
+        if (oldVersion < 5) {
+          final columns = await db.rawQuery('PRAGMA table_info(users)');
+          final hasPricingId = columns.any(
+            (column) => column['name'] == 'pricing_id',
+          );
+          if (!hasPricingId) {
+            await db.execute('ALTER TABLE users ADD COLUMN pricing_id INTEGER');
+          }
+          final users = await db.query('users', columns: ['id', 'pricing_id']);
+          final random = Random.secure();
+          for (final user in users) {
+            if (user['pricing_id'] != null) continue;
+            int pricingId;
+            do {
+              pricingId = 10000000 + random.nextInt(90000000);
+              final existing = await db.query(
+                'users',
+                columns: ['id'],
+                where: 'pricing_id = ?',
+                whereArgs: [pricingId],
+                limit: 1,
+              );
+              if (existing.isEmpty) break;
+            } while (true);
+            await db.update(
+              'users',
+              {'pricing_id': pricingId},
+              where: 'id = ?',
+              whereArgs: [user['id']],
+            );
+          }
+          await db.execute(
+            'CREATE UNIQUE INDEX IF NOT EXISTS users_pricing_id_unique ON users(pricing_id)',
+          );
+        }
       },
     );
   }
@@ -90,9 +127,11 @@ class AppDatabase {
     const password = '123456';
     final salt = 'cargo-admin-salt';
     final hash = sha256.convert(utf8.encode('$salt$password')).toString();
+    final pricingId = 10000000 + Random.secure().nextInt(90000000);
     await db.insert('users', {
       'name': 'Админ',
       'phone': phone,
+      'pricing_id': pricingId,
       'password_hash': hash,
       'password_salt': salt,
       'role': 'admin',

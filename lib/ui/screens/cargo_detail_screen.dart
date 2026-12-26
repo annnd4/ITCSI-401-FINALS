@@ -63,7 +63,9 @@ class _CargoDetailScreenState extends State<CargoDetailScreen> {
     final auth = context.watch<AuthController>();
     final isAdmin = auth.user?.role == UserRole.admin;
     if (!isAdmin && cargo.ownerId != auth.user?.id) {
-      return const Scaffold(body: Center(child: Text('Энэ ачааг харах эрхгүй')));
+      return const Scaffold(
+        body: Center(child: Text('Энэ ачааг харах эрхгүй')),
+      );
     }
 
     return Scaffold(
@@ -72,8 +74,10 @@ class _CargoDetailScreenState extends State<CargoDetailScreen> {
           icon: const Icon(Icons.arrow_back_ios_new),
           onPressed: () => context.pop(),
         ),
-        title: Text(cargo.trackCode,
-            style: const TextStyle(fontWeight: FontWeight.w800)),
+        title: Text(
+          cargo.trackCode,
+          style: const TextStyle(fontWeight: FontWeight.w800),
+        ),
         actions: [
           if (!isAdmin && CargoRules.canEdit(cargo))
             IconButton(
@@ -98,38 +102,57 @@ class _CargoDetailScreenState extends State<CargoDetailScreen> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const Text('Төлөв',
-                        style: TextStyle(color: AppTheme.gray)),
+                    const Text('Төлөв', style: TextStyle(color: AppTheme.gray)),
                     StatusBadge(status: cargo.status),
                   ],
                 ),
                 const SizedBox(height: 14),
-                Text(cargo.description,
-                    style: const TextStyle(
-                        fontSize: 16, fontWeight: FontWeight.w700)),
+                Text(
+                  cargo.description,
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
                 const SizedBox(height: 16),
-                _infoRow('Жин',
-                    cargo.weight == null ? 'Тодорхойгүй' : '${cargo.weight} кг'),
-                _infoRow('Үнэ',
-                    cargo.price == null ? 'Тодорхойгүй' : '${cargo.price}₮'),
+                _infoRow(
+                  'Жин',
+                  cargo.weight == null ? 'Тодорхойгүй' : '${cargo.weight} кг',
+                ),
+                _infoRow(
+                  'Үнэ',
+                  cargo.price == null ? 'Тодорхойгүй' : '${cargo.price}₮',
+                ),
                 if (isAdmin) ...[
                   _infoRow('Эзэмшигч', cargo.ownerName),
                   _infoRow('Утас', cargo.ownerPhone),
+                  _infoRow('Хэрэглэгчийн ID', '${cargo.ownerPricingId}'),
+                  _infoRow(
+                    'Тариф',
+                    '${CargoRules.tariffForPricingId(cargo.ownerPricingId)}₮/кг',
+                  ),
                 ],
               ],
             ),
           ),
           const SizedBox(height: 16),
-          const Text('Төлөвийн түүх',
-              style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+          const Text(
+            'Төлөвийн түүх',
+            style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+          ),
           const SizedBox(height: 8),
           ..._history.map(
             (item) => ListTile(
               contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.check_circle,
-                  color: AppTheme.red, size: 20),
-              title: Text(item.status.label,
-                  style: const TextStyle(fontWeight: FontWeight.w700)),
+              leading: const Icon(
+                Icons.check_circle,
+                color: AppTheme.red,
+                size: 20,
+              ),
+              title: Text(
+                item.status.label,
+                style: const TextStyle(fontWeight: FontWeight.w700),
+              ),
               subtitle: Text(_format(item.changedAt)),
             ),
           ),
@@ -145,6 +168,17 @@ class _CargoDetailScreenState extends State<CargoDetailScreen> {
               label: const Text('Устгах'),
             ),
           if (isAdmin) ...[
+            if (cargo.status == CargoStatus.atWarehouse && cargo.weight == null)
+              const Padding(
+                padding: EdgeInsets.only(bottom: 10),
+                child: Text(
+                  'Дараагийн төлөвт шилжүүлэхийн өмнө жин бүртгэнэ үү.',
+                  style: TextStyle(
+                    color: AppTheme.red,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
             if (CargoRules.canSetWeight(cargo))
               ElevatedButton(
                 onPressed: () => _showWeightDialog(context, cargo),
@@ -207,9 +241,9 @@ class _CargoDetailScreenState extends State<CargoDetailScreen> {
     final deleted = await repository.deleteCargo(cargo.id, ownerId);
     if (!mounted) return;
     if (!deleted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Ачааг устгах боломжгүй')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Ачааг устгах боломжгүй')));
       return;
     }
     await cargoController.loadForUser(ownerId);
@@ -227,8 +261,7 @@ class _CargoDetailScreenState extends State<CargoDetailScreen> {
           key: formKey,
           child: TextFormField(
             controller: weight,
-            keyboardType:
-                const TextInputType.numberWithOptions(decimal: true),
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
             decoration: const InputDecoration(
               labelText: 'Жин (кг)',
               suffixText: 'кг',
@@ -255,12 +288,11 @@ class _CargoDetailScreenState extends State<CargoDetailScreen> {
     if (confirmed != true) return;
     final parsed = double.parse(weight.text.trim().replaceAll(',', '.'));
     final repository = context.read<CargoRepository>();
-    final success =
-        await repository.setWeight(
-              cargo.id,
-              parsed,
-              CargoRules.tariffPerKg,
-            );
+    final success = await repository.setWeight(
+      cargo.id,
+      parsed,
+      CargoRules.tariffForPricingId(cargo.ownerPricingId),
+    );
     if (!mounted) return;
     if (!success) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -275,14 +307,14 @@ class _CargoDetailScreenState extends State<CargoDetailScreen> {
     final repository = context.read<CargoRepository>();
     final cargoController = context.read<CargoController>();
     final authController = context.read<AuthController>();
-    final success =
-        await repository.advanceStatus(cargo.id);
+    final success = await repository.advanceStatus(cargo.id);
     if (!mounted) return;
     if (!success) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content:
-              Text('Тээвэрлэж байна төлөвт шилжихийн тулд жин шаардлагатай'),
+          content: Text(
+            'Тээвэрлэж байна төлөвт шилжихийн тулд жин шаардлагатай',
+          ),
         ),
       );
       return;

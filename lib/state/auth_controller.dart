@@ -1,6 +1,5 @@
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 
 import '../core/models.dart';
 import '../data/repositories.dart';
@@ -15,15 +14,12 @@ class AuthController extends ChangeNotifier {
 
   Future<void> restoreSession() async {
     final prefs = await SharedPreferences.getInstance();
-    var id = prefs.getString('session_user_id');
-    if (id == null) {
-      try {
-        id = FirebaseAuth.instance.currentUser?.uid;
-      } catch (_) {
-        id = null;
-      }
+    final id = await _repository.currentUserId();
+    if (id != null) {
+      user = await _repository.findById(id);
+    } else {
+      await prefs.remove('session_user_id');
     }
-    if (id != null) user = await _repository.findById(id);
     loading = false;
     notifyListeners();
   }
@@ -48,10 +44,7 @@ class AuthController extends ChangeNotifier {
     return true;
   }
 
-  Future<bool> login({
-    required String phone,
-    required String password,
-  }) async {
+  Future<bool> login({required String phone, required String password}) async {
     error = null;
     final loggedIn = await _repository.login(phone: phone, password: password);
     if (loggedIn == null) {
@@ -72,6 +65,7 @@ class AuthController extends ChangeNotifier {
 
   Future<void> logout() async {
     final prefs = await SharedPreferences.getInstance();
+    await _repository.signOut();
     await prefs.remove('session_user_id');
     user = null;
     error = null;
